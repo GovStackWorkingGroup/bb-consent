@@ -1,0 +1,48 @@
+{
+	# Local candidate: do not attempt public ACME issuance.
+	auto_https disable_redirects
+}
+
+(civicos_consent) {
+	# The official Consent gherkin suite addresses /config, /service and /audit.
+	# examples/README.md also documents the /api prefix used by the mock.
+	# CivicOS mounts the same GovStack surface under /api/v1/consent/.
+	# This adaptor rewrites those inbound paths only. It does not transform
+	# payloads, inject credentials, or call Identity / Information Mediator.
+	#
+	# Use route so strip_prefix runs before rewrite. Caddy's default directive
+	# order would otherwise rewrite first and produce a 404.
+
+	@api path /api /api/*
+	handle @api {
+		route {
+			uri strip_prefix /api
+			rewrite * /api/v1/consent{uri}
+			reverse_proxy web:8000
+		}
+	}
+
+	@govstack path /config /config/* /service /service/* /audit /audit/*
+	handle @govstack {
+		rewrite * /api/v1/consent{uri}
+		reverse_proxy web:8000
+	}
+
+	handle /health* {
+		reverse_proxy web:8000
+	}
+
+	respond "CivicOS Consent BB candidate" 200
+}
+
+# Unencrypted API used by examples/README.md and local probes.
+http://localhost:8080, http://127.0.0.1:8080 {
+	import civicos_consent
+}
+
+# TLS endpoint targeted by test/gherkin (CONSENTBB_API_HOST=localhost:8888).
+# The suite disables certificate verification for example deployments.
+https://localhost:8888, https://127.0.0.1:8888 {
+	tls internal
+	import civicos_consent
+}

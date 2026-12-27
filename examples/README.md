@@ -4,6 +4,12 @@ Note that this same adaptor pattern (using Caddy) can be used to create adaptors
 for any GovStack building block specification, and may be used to mock BB
 endpoints that have not yet been developed.
 
+## Candidates in this repository
+
+- [`mock`](./mock/) — reference mock implementation used by `./dev.sh`
+- [`igrantio`](./igrantio/) — iGrant.io Consent BB
+- [`civicos`](./civicos/) — CivicOS Consent BB (`consent-v1.0.0-rc.1`)
+
 ## What is exposed
 
 The application's docker-compose setup is expected to expose the following:

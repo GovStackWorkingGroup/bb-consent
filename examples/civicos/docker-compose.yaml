@@ -1,0 +1,118 @@
+# CivicOS Consent BB candidate for the official bb-consent harness.
+# Builds CivicOS from the tagged release (no published container image).
+#
+#   docker compose -f docker-compose.yaml up -d --build
+#
+# Exposes:
+#   https://localhost:8888/api  (Caddy TLS, internal/self-signed)
+#   http://localhost:8080/api
+
+x-civicos-build: &civicos-build
+  context: https://github.com/lioneltchami/civicos-platform.git#consent-v1.0.0-rc.1
+  dockerfile: Dockerfile
+  target: development
+
+x-civicos-env: &civicos-env
+  DJANGO_SETTINGS_MODULE: config.settings.development
+  DJANGO_DEBUG: "True"
+  DJANGO_SECRET_KEY: civicos-local-consent-candidate-not-for-production
+  DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,web,caddy"
+  DATABASE_URL: postgres://civicos:civicos@db:5432/civicos
+  REDIS_URL: redis://redis:6379/0
+  GOVSTACK_REQUIRE_CONSENT_AUTH: "False"
+  GOVSTACK_TEST_TARGET: local
+  GOVSTACK_CANDIDATE_ID: civicos-consent-testing
+  GOVSTACK_CANDIDATE_BUILDING_BLOCK: consent
+  CLAMAV_HOST: ""
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: civicos-consent-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: civicos
+      POSTGRES_USER: civicos
+      POSTGRES_PASSWORD: civicos
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U civicos -d civicos"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - custom_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: civicos-consent-redis
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - custom_network
+
+  migrate:
+    image: civicos-consent:consent-v1.0.0-rc.1
+    container_name: civicos-consent-migrate
+    restart: "no"
+    environment: *civicos-env
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py seed_govstack_consent_candidate"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - custom_network
+
+  web:
+    image: civicos-consent:consent-v1.0.0-rc.1
+    container_name: civicos-consent-web
+    build: *civicos-build
+    restart: unless-stopped
+    environment: *civicos-env
+    command: python manage.py runserver 0.0.0.0:8000
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8000/health/"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    networks:
+      - custom_network
+
+  caddy:
+    image: caddy:2.8-alpine
+    container_name: civicos-consent-caddy
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+      - "8888:8888"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+    networks:
+      - custom_network
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  custom_network:
+    driver: bridge

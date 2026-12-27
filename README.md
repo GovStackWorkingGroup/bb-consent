@@ -63,7 +63,7 @@ README.md
 /api # the openapi specification
 /test # the test plan and tests
   plan.md
-/examples # examples for deploying, configuring, and testing applications which implement the behaviors specified by this building block
+  /examples # examples for deploying, configuring, and testing applications which implement the behaviors specified by this building block
   /mock
     README.md # instructions for deployment/testing
     docker-compose.yaml # example deployment file
@@ -73,6 +73,8 @@ README.md
       security-server
     Caddyfile # example config for "adaptor"
     Dockerfile # dockerfile to build "adaptor"
+  /igrantio
+  /civicos
   /application-a
   /application-b
   /application-c
